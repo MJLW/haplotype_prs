@@ -14,6 +14,30 @@
 #define AF_FC_THRESHOLD 0.3
 #define OUTPUT_HEADER_LINE "CHROM\tPOS\tREF\tALT\tAF\tBETA\tGT\n"
 
+int snp_find_matching_vcf(const SNP snp, bcf1_t *v, htsFile *vcf, bcf_hdr_t *header) {
+    const int rid = bcf_hdr_name2id(header, snp.chr);
+    int matched_allele = -1;
+
+    // Find matching VCF record
+    do {
+        // Match region
+        if (v->rid != rid || v->pos != snp.pos) continue;
+
+        // Match REF alleles
+        bcf_unpack(v, BCF_UN_STR);
+        if (v->rlen > 1 || snp.effect != v->d.allele[0][0]) continue;
+
+        // Match ALT alleles
+        for (int i = 0; i < v->n_allele; i++) {
+            if (snp.other != v->d.allele[i][0] && strnlen(v->d.allele[i], 2) != 1) continue;
+
+            matched_allele = i;
+        }
+    } while ((rid > v->rid || snp.pos > v->pos) && bcf_read(vcf, header, v) >= 0);
+
+    return matched_allele;
+}
+
 int get_cohort_frequency(const bcf_hdr_t *header, const bcf1_t *v, const int allele_index, float *out_af) {
     bcf_unpack((bcf1_t *)v, BCF_UN_INFO);
 
@@ -22,7 +46,7 @@ int get_cohort_frequency(const bcf_hdr_t *header, const bcf1_t *v, const int all
 
     int ret = bcf_get_info_float(header, (bcf1_t *)v, INHOUSE_AF, &values, &n);
 
-    if (ret == -1) {
+    if (ret < 0) {
         fprintf(stderr, "Could not find INFO/%s\n", INHOUSE_AF);
         return EXIT_FAILURE;
     }
@@ -142,26 +166,7 @@ int main(int argc, char *args[]) {
             return EXIT_FAILURE;
         }
 
-        const int rid = bcf_hdr_name2id(header, snp.chr);
-
-        // TODO: Refactor this into a separate function that returns matched_allele and matched record
-        int matched_allele = -1;
-        // Find matching VCF record
-        while ((rid > v->rid || snp.pos > v->pos) && bcf_read(vcf, header, v) >= 0) {
-            // Match region
-            if (v->rid != rid || v->pos != snp.pos) continue;
-
-            // Match REF alleles
-            bcf_unpack(v, BCF_UN_STR);
-            if (v->rlen > 1 || snp.effect != v->d.allele[0][0]) continue;
-
-            // Match ALT alleles
-            for (int i = 0; i < v->n_allele; i++) {
-                if (snp.other != v->d.allele[i][0] && strnlen(v->d.allele[i], 2) != 1) continue;
-
-                matched_allele = i;
-            }
-        }
+        int matched_allele = snp_find_matching_vcf(snp, v, vcf, header);
 
         char line[BUFFER_SIZE];
         snp_format(snp, line);
