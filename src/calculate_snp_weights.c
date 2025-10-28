@@ -46,13 +46,15 @@ int get_cohort_frequency(const bcf_hdr_t *header, const bcf1_t *v, const int all
 
     int ret = bcf_get_info_float(header, (bcf1_t *)v, INHOUSE_AF, &values, &n);
 
+    // Return AF of 0.0 if there is no tag.
     if (ret < 0) {
-        fprintf(stderr, "Could not find INFO/%s\n", INHOUSE_AF);
-        return EXIT_FAILURE;
+        fprintf(stderr, "Could not find COHORT_AF for %s:%i, defaulting to AF of 0.\n", bcf_hdr_id2name(header, v->rid), v->pos);
+        *out_af = 0.0f;
+        return EXIT_SUCCESS;
     }
 
     if (n < allele_index) {
-        fprintf(stderr, "Could not index %i for field INFO/%s, only %i values exist\n", allele_index, INHOUSE_AF, n);
+        fprintf(stderr, "Could not index %i for field INFO/%s, only %i values exist. \n", allele_index, INHOUSE_AF, n);
         return EXIT_FAILURE;
     }
 
