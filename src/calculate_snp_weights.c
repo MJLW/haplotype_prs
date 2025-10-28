@@ -33,7 +33,7 @@ int snp_find_matching_vcf(const SNP snp, bcf1_t *v, htsFile *vcf, bcf_hdr_t *hea
 
             matched_allele = i;
         }
-    } while ((rid > v->rid || snp.pos > v->pos) && bcf_read(vcf, header, v) >= 0);
+    } while ((rid > v->rid || (rid == v->rid && snp.pos > v->pos)) && bcf_read(vcf, header, v) >= 0);
 
     return matched_allele;
 }
